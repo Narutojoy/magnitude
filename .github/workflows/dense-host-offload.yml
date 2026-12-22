@@ -31,7 +31,7 @@ jobs:
           workspaces: inference
       - name: Check executor
         working-directory: inference
-        run: cargo check --locked -p magnitude-executor
+        run: cargo check --locked -p magnitude-executor -p seismic-cuda
 
   executor-tests:
     name: Dense host-offload accounting tests
