@@ -183,7 +183,7 @@ pub mod memory {
         AllocationFailure, Backed, BackedCharge, CarvableCharge, Carved, Change, Charge, Charging,
         DropInChange, Entry, Grant, HostBlock, NoBlockingAllocationGuard, PageSize, Refused,
         ScopedDrop, Store, Tally, TransientBuffer, Wiring, assert_blocking_allocation_allowed,
-        enter_no_blocking_allocation,
+        enter_no_blocking_allocation, registration_granule,
     };
 }
 pub use seismic_runtime::probes::{carry as carry_probe_results, floor_failure as probe_floor_failure, has_unrun as has_unrun_probes, is_probe_invocation, probe_misses, probe_runs, serve_probe_if_asked, KeptProbe, ProbeFailure, ProbeRun, NAMESPACE as PROBE_NAMESPACE, PROBE_COMMAND, PROBE_LIMIT};
