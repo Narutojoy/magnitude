@@ -2912,6 +2912,14 @@ fn weight_demands_by_component(load: &ModelLoadPlan) -> Result<[ClaimDemand; 3],
 }
 
 impl ModelLoadPlan {
+    /// Experimental dense-weight placement in CUDA-mapped host RAM. This is
+    /// deliberately opt-in: mapped host weights trade PCIe read latency for
+    /// VRAM capacity and are intended for models that cannot fit in VRAM.
+    pub(crate) fn dense_host_offload_enabled(&self) -> bool {
+        self.record_ports == Some(BackendName::Cuda)
+            && std::env::var("MAGNITUDE_DENSE_HOST_OFFLOAD").is_ok_and(|value| value == "1")
+    }
+
     pub fn target(&self) -> &[WeightPlan] {
         &self.target
     }
@@ -3751,6 +3759,16 @@ impl ModelLoadPlan {
         if weight.banked().is_some() {
             return pooled.checked_plus(ClaimDemand { device, ..ClaimDemand::default() }).ok_or_else(|| "banked weight demand overflows".to_owned());
         }
+        // CUDA's Contract::Shared maps pinned host storage into the device
+        // address space. Charge whole dense resident tensors to host-shared
+        // memory, while retaining device charges for metadata and tables.
+        if self.dense_host_offload_enabled() && !weight.stored_in_slots() {
+            let shared = weight.resident_bytes;
+            let device = device
+                .checked_sub(weight.resident_bytes)
+                .ok_or("host-mapped weight device demand underflows")?;
+            return Ok(ClaimDemand { device, shared, ..ClaimDemand::default() });
+        }
         if weight.stored_in_slots() {
             if let Some(table) = self.bank_table(weight) {
                 // StoredTable::new claims every record at load, not its
@@ -3808,7 +3826,11 @@ impl ModelLoadPlan {
             Ok([if self.bank_table(weight).is_some() { 0 } else { tables }, 0, 0, 0, 0])
         } else {
             Ok([
-                if weight.banked().is_some() { 0 } else { weight.resident_bytes },
+                if weight.banked().is_some() || (self.dense_host_offload_enabled() && !weight.stored_in_slots()) {
+                    0
+                } else {
+                    weight.resident_bytes
+                },
                 weight.bound.checked_mul(4).ok_or("packing bound byte count overflows")?,
                 weight.scale.as_ref().map_or(0, |scale| scale.resident_bytes),
                 tables,
