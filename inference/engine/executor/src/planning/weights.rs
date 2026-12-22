@@ -3780,7 +3780,15 @@ impl ModelLoadPlan {
         // sidecars (directory, landed rows and notice) to host-shared memory.
         if host_mapped {
             let [directory, _, landed, notice] = weight.streamed_bytes()?;
-            let shared = weight.resident_bytes
+            // CUDA registers each mapped allocation in whole registration
+            // granules; reserve the same rounded size the allocator will hold.
+            let granule = seismic::memory::registration_granule()
+                .map_err(|error| format!("CUDA host registration granule: {error}"))?;
+            let mapped_resident = weight.resident_bytes
+                .max(1)
+                .checked_next_multiple_of(granule)
+                .ok_or("host-mapped weight registration size overflows")?;
+            let shared = mapped_resident
                 .checked_add(directory)
                 .and_then(|bytes| bytes.checked_add(landed))
                 .and_then(|bytes| bytes.checked_add(notice))
@@ -7936,7 +7944,9 @@ mod dense_host_offload_tests {
         let device = load.weight_storage_demand_with_host_mapping(weight, false).unwrap();
         let mapped = load.weight_storage_demand_with_host_mapping(weight, true).unwrap();
 
-        assert_eq!(mapped.shared, device.shared + weight.resident_bytes);
+        let granule = seismic::memory::registration_granule().unwrap();
+        let mapped_resident = weight.resident_bytes.max(1).checked_next_multiple_of(granule).unwrap();
+        assert_eq!(mapped.shared, device.shared + mapped_resident);
         assert_eq!(mapped.device + weight.resident_bytes, device.device);
         assert_eq!(mapped.upload, device.upload);
         assert_eq!(mapped.host, device.host);
@@ -7994,6 +8004,8 @@ mod dense_host_offload_tests {
 
         let [directory, _, landed, notice] = weight.streamed_bytes().unwrap();
         let mapped = load.weight_storage_demand_with_host_mapping(&weight, true).unwrap();
-        assert_eq!(mapped.shared, weight.resident_bytes + directory + landed + notice);
+        let granule = seismic::memory::registration_granule().unwrap();
+        let mapped_resident = weight.resident_bytes.max(1).checked_next_multiple_of(granule).unwrap();
+        assert_eq!(mapped.shared, mapped_resident + directory + landed + notice);
     }
 }
