@@ -1,0 +1,50 @@
+name: Dense host offload checks
+
+on:
+  push:
+    branches:
+      - feat/dense-host-offload-muse-0.3.48
+    paths:
+      - "inference/**"
+      - ".github/workflows/dense-host-offload.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  executor-check:
+    name: Executor compile (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.91.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: inference
+      - name: Check executor
+        working-directory: inference
+        run: cargo check --locked -p magnitude-executor
+
+  executor-tests:
+    name: Dense host-offload accounting tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.91.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: inference
+      - name: Run focused tests
+        working-directory: inference
+        run: cargo test --locked -p magnitude-executor --lib dense_host_offload_tests
