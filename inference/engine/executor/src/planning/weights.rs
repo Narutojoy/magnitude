@@ -7949,7 +7949,10 @@ mod dense_host_offload_tests {
         load
     }
 
-    fn assert_mapping_accounts_for_sidecars_and_granule(load: &ModelLoadPlan, weight: &WeightPlan) {
+    fn assert_mapping_accounts_for_sidecars_and_granule(
+        load: &ModelLoadPlan,
+        weight: &WeightPlan,
+    ) {
         let device = load.weight_storage_demand_with_host_mapping(weight, false).unwrap();
         let mapped = load.weight_storage_demand_with_host_mapping(weight, true).unwrap();
 
