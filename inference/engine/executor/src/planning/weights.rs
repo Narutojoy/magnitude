@@ -7914,7 +7914,12 @@ mod draft_path_floor_tests {
 mod dense_host_offload_tests {
     use super::*;
 
-    fn weight(holding: Holding, shape: Vec<u64>, descriptor_shape: [u64; 2], resident_bytes: u64) -> WeightPlan {
+    fn weight(
+        holding: Holding,
+        shape: Vec<u64>,
+        descriptor_shape: [u64; 2],
+        resident_bytes: u64,
+    ) -> WeightPlan {
         WeightPlan {
             role: WeightRole {
                 scope: WeightScope::VisionBlock(0),
@@ -7944,12 +7949,16 @@ mod dense_host_offload_tests {
         load
     }
 
-    fn assert_mapping_preserves_sidecars(load: &ModelLoadPlan, weight: &WeightPlan) {
+    fn assert_mapping_accounts_for_sidecars_and_granule(load: &ModelLoadPlan, weight: &WeightPlan) {
         let device = load.weight_storage_demand_with_host_mapping(weight, false).unwrap();
         let mapped = load.weight_storage_demand_with_host_mapping(weight, true).unwrap();
 
         let granule = seismic::memory::registration_granule().unwrap();
-        let mapped_resident = weight.resident_bytes.max(1).checked_next_multiple_of(granule).unwrap();
+        let mapped_resident = weight
+            .resident_bytes
+            .max(1)
+            .checked_next_multiple_of(granule)
+            .unwrap();
         assert_eq!(mapped.shared, device.shared + mapped_resident);
         assert_eq!(mapped.device + weight.resident_bytes, device.device);
         assert_eq!(mapped.upload, device.upload);
@@ -7963,13 +7972,17 @@ mod dense_host_offload_tests {
     }
 
     #[test]
-    fn whole_dense_weight_moves_from_device_to_shared_host_without_changing_total() {
+    fn whole_dense_weight_moves_to_shared_host_and_accounts_for_registration_granule() {
         let weight = weight(Holding::Whole, vec![2, 2], [2, 2], 8);
         let load = cuda_load(weight.clone());
-        assert_mapping_preserves_sidecars(&load, &weight);
+        assert_mapping_accounts_for_sidecars_and_granule(&load, &weight);
 
-        let device = load.weight_device_allocation_sizes_with_host_mapping(&weight, false).unwrap();
-        let mapped = load.weight_device_allocation_sizes_with_host_mapping(&weight, true).unwrap();
+        let device = load
+            .weight_device_allocation_sizes_with_host_mapping(&weight, false)
+            .unwrap();
+        let mapped = load
+            .weight_device_allocation_sizes_with_host_mapping(&weight, true)
+            .unwrap();
         assert_eq!(device[0], weight.resident_bytes);
         assert_eq!(mapped[0], 0);
     }
@@ -7984,12 +7997,18 @@ mod dense_host_offload_tests {
         assert!(weight.placed_on_host());
 
         let load = cuda_load(weight.clone());
-        let ordinary = load.weight_storage_demand_with_host_mapping(&weight, false).unwrap();
-        let requested = load.weight_storage_demand_with_host_mapping(&weight, true).unwrap();
+        let ordinary = load
+            .weight_storage_demand_with_host_mapping(&weight, false)
+            .unwrap();
+        let requested = load
+            .weight_storage_demand_with_host_mapping(&weight, true)
+            .unwrap();
         assert_eq!(requested, ordinary);
         assert_eq!(
-            load.weight_device_allocation_sizes_with_host_mapping(&weight, true).unwrap(),
-            load.weight_device_allocation_sizes_with_host_mapping(&weight, false).unwrap(),
+            load.weight_device_allocation_sizes_with_host_mapping(&weight, true)
+                .unwrap(),
+            load.weight_device_allocation_sizes_with_host_mapping(&weight, false)
+                .unwrap(),
         );
     }
 
