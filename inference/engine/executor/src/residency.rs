@@ -1990,7 +1990,8 @@ impl ResidencyStore {
         }
         let host_mapped = self.execution.weights().dense_host_offload_enabled()
             && planned.banked().is_none()
-            && !planned.stored_in_slots();
+            && !planned.stored_in_slots()
+            && !planned.placed_on_host();
         let tensor = if host_mapped {
             Tensor::shared(charges, planned.resident, &planned.shape)
                 .map_err(|error| WeightImportError::allocating(seismic::Contract::Shared, &error))?
