@@ -7902,7 +7902,7 @@ mod dense_host_offload_tests {
         WeightPlan {
             role: WeightRole {
                 scope: WeightScope::VisionBlock(0),
-                kind: WeightKind::Vision(VisionWeight::PatchBias),
+                kind: WeightKind::OutputNorm,
             },
             component: ArtifactComponent {
                 kind: ArtifactComponentKind::Target,
