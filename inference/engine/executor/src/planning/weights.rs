@@ -3844,7 +3844,8 @@ impl ModelLoadPlan {
     fn weight_device_allocation_sizes(&self, weight: &WeightPlan) -> Result<[u64; 5], String> {
         let host_mapped = self.dense_host_offload_enabled()
             && weight.banked().is_none()
-            && !weight.stored_in_slots();
+            && !weight.stored_in_slots()
+            && !weight.placed_on_host();
         self.weight_device_allocation_sizes_with_host_mapping(weight, host_mapped)
     }
 
@@ -3853,7 +3854,10 @@ impl ModelLoadPlan {
         weight: &WeightPlan,
         host_mapped: bool,
     ) -> Result<[u64; 5], String> {
-        let host_mapped = host_mapped && weight.banked().is_none() && !weight.stored_in_slots();
+        let host_mapped = host_mapped
+            && weight.banked().is_none()
+            && !weight.stored_in_slots()
+            && !weight.placed_on_host();
         let tables = match self.record_ports {
             // CPU `import_dense` / `repack_weight` do not declare `records (result 0)`,
             // so whole-imported weights allocate no record table on CPU.
