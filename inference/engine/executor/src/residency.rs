@@ -1988,15 +1988,19 @@ impl ResidencyStore {
             }
             return Ok(ImportPreparation::Resident(weight));
         }
-        let tensor = if self.device.backend() == seismic::BackendName::Metal {
+        let host_mapped = self.execution.weights().dense_host_offload_enabled();
+        let tensor = if host_mapped {
+            Tensor::shared(charges, planned.resident, &planned.shape)
+                .map_err(|error| WeightImportError::allocating(seismic::Contract::Shared, &error))?
+        } else if self.device.backend() == seismic::BackendName::Metal {
             // SAFETY: the attested import's only result is this tensor. Both
             // Metal import kernels write every physical byte, including the
             // packed layout's row and plane padding, before submission returns.
             unsafe { Tensor::uninitialized(charges, planned.resident, &planned.shape) }
         } else {
             Tensor::zeros(charges, planned.resident, &planned.shape)
-        }
-        .map_err(|error| WeightImportError::allocating(seismic::Contract::DeviceOnly, &error))?;
+                .map_err(|error| WeightImportError::allocating(seismic::Contract::DeviceOnly, &error))?
+        };
         let destination = ResidentWeightSlot::new(&planned, charges, tensor)
             .map_err(WeightImportError::Invariant)?;
         let allocate_workspace = |charges: &seismic::Charges| {
