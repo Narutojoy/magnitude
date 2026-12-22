@@ -7892,3 +7892,89 @@ mod draft_path_floor_tests {
 }
 
 
+
+
+#[cfg(test)]
+mod dense_host_offload_tests {
+    use super::*;
+
+    fn weight(holding: Holding, shape: Vec<u64>, descriptor_shape: [u64; 2], resident_bytes: u64) -> WeightPlan {
+        WeightPlan {
+            role: WeightRole {
+                scope: WeightScope::VisionBlock(0),
+                kind: WeightKind::Vision(VisionWeight::PatchBias),
+            },
+            component: ArtifactComponent {
+                kind: ArtifactComponentKind::Target,
+                identity: ArtifactIdentity([9; 32]),
+            },
+            source: Element::f16(),
+            upload: Element::f16(),
+            resident: Element::f16(),
+            shape,
+            descriptor: WeightDescriptor::stored("mapped.test.weight", descriptor_shape),
+            source_bytes: descriptor_shape[0] * descriptor_shape[1] * 2,
+            resident_bytes,
+            scale: None,
+            bound: 0,
+            holding,
+            slice: crate::mesh::AxisSlice::Full,
+        }
+    }
+
+    fn cuda_load(weight: WeightPlan) -> ModelLoadPlan {
+        let mut load = ModelLoadPlan::from_vision(vec![weight]);
+        load.record_ports = Some(BackendName::Cuda);
+        load
+    }
+
+    fn assert_mapping_preserves_sidecars(load: &ModelLoadPlan, weight: &WeightPlan) {
+        let device = load.weight_storage_demand_with_host_mapping(weight, false).unwrap();
+        let mapped = load.weight_storage_demand_with_host_mapping(weight, true).unwrap();
+
+        assert_eq!(mapped.shared, device.shared + weight.resident_bytes);
+        assert_eq!(mapped.device + weight.resident_bytes, device.device);
+        assert_eq!(mapped.upload, device.upload);
+        assert_eq!(mapped.host, device.host);
+        assert_eq!(mapped.checked_bytes(), device.checked_bytes());
+    }
+
+    #[test]
+    fn whole_dense_weight_moves_from_device_to_shared_host_without_changing_total() {
+        let weight = weight(Holding::Whole, vec![2, 2], [2, 2], 8);
+        let load = cuda_load(weight.clone());
+        assert_mapping_preserves_sidecars(&load, &weight);
+
+        let device = load.weight_device_allocation_sizes_with_host_mapping(&weight, false).unwrap();
+        let mapped = load.weight_device_allocation_sizes_with_host_mapping(&weight, true).unwrap();
+        assert_eq!(device[0], weight.resident_bytes);
+        assert_eq!(mapped[0], 0);
+    }
+
+    #[test]
+    fn streamed_dense_weight_keeps_directory_landing_and_notice_charges() {
+        let flights = TableFlights {
+            flights: super::super::fixtures::LIMITS.flights(),
+            lanes: 1,
+            fronts: false,
+        };
+        let weight = weight(
+            Holding::Streamed(StreamedRows {
+                table_rows: 64,
+                staging_rows: 1,
+                landing_rows: 1,
+                directory: DirectoryForm::Dense,
+                fill: TableFill::Imported(flights),
+            }),
+            vec![32, 2],
+            [64, 2],
+            128,
+        );
+        let load = cuda_load(weight.clone());
+        assert_mapping_preserves_sidecars(&load, &weight);
+
+        let [directory, _, landed, notice] = weight.streamed_bytes().unwrap();
+        let mapped = load.weight_storage_demand_with_host_mapping(&weight, true).unwrap();
+        assert_eq!(mapped.shared, weight.resident_bytes + directory + landed + notice);
+    }
+}
