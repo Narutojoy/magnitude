@@ -39,7 +39,7 @@ pub use seismic_memory::entry::{Backed, BackedCharge, CarvableCharge, Carved, Ch
 use crate::api::device::DeviceInner;
 pub use seismic_memory::{
     AllocationFailure, HostBlock, NoBlockingAllocationGuard, PageSize, TransientBuffer,
-    assert_blocking_allocation_allowed, enter_no_blocking_allocation,
+    assert_blocking_allocation_allowed, enter_no_blocking_allocation, registration_granule,
 };
 use seismic_compiler::errors::ExecutionError;
 use seismic_native_target::process::{ProcessFootprint, ProcessId};
