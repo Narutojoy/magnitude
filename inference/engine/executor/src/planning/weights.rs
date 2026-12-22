@@ -8032,12 +8032,18 @@ mod dense_host_offload_tests {
             128,
         );
         let load = cuda_load(weight.clone());
-        assert_mapping_preserves_sidecars(&load, &weight);
+        assert_mapping_accounts_for_sidecars_and_granule(&load, &weight);
 
         let [directory, _, landed, notice] = weight.streamed_bytes().unwrap();
-        let mapped = load.weight_storage_demand_with_host_mapping(&weight, true).unwrap();
+        let mapped = load
+            .weight_storage_demand_with_host_mapping(&weight, true)
+            .unwrap();
         let granule = seismic::memory::registration_granule().unwrap();
-        let mapped_resident = weight.resident_bytes.max(1).checked_next_multiple_of(granule).unwrap();
+        let mapped_resident = weight
+            .resident_bytes
+            .max(1)
+            .checked_next_multiple_of(granule)
+            .unwrap();
         assert_eq!(mapped.shared, mapped_resident + directory + landed + notice);
     }
 }
