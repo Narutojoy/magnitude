@@ -7987,6 +7987,10 @@ mod dense_host_offload_tests {
         let ordinary = load.weight_storage_demand_with_host_mapping(&weight, false).unwrap();
         let requested = load.weight_storage_demand_with_host_mapping(&weight, true).unwrap();
         assert_eq!(requested, ordinary);
+        assert_eq!(
+            load.weight_device_allocation_sizes_with_host_mapping(&weight, true).unwrap(),
+            load.weight_device_allocation_sizes_with_host_mapping(&weight, false).unwrap(),
+        );
     }
 
     #[test]
