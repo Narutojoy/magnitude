@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dense-host-offload-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   executor-check:
     name: Executor compile (${{ matrix.os }})
