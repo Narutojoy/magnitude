@@ -7956,6 +7956,21 @@ mod dense_host_offload_tests {
     }
 
     #[test]
+    fn progressive_host_placed_weight_is_not_reclassified_as_shared() {
+        let mut weight = weight(Holding::Whole, vec![2, 2], [2, 2], 8);
+        weight.descriptor.transforms = vec![ImportTransform::Progressive {
+            plane: ProgressivePlane::ALL[0],
+            depth: ProgressiveCodeDepth::Eight,
+        }];
+        assert!(weight.placed_on_host());
+
+        let load = cuda_load(weight.clone());
+        let ordinary = load.weight_storage_demand_with_host_mapping(&weight, false).unwrap();
+        let requested = load.weight_storage_demand_with_host_mapping(&weight, true).unwrap();
+        assert_eq!(requested, ordinary);
+    }
+
+    #[test]
     fn streamed_dense_weight_keeps_directory_landing_and_notice_charges() {
         let flights = TableFlights {
             flights: super::super::fixtures::LIMITS.flights(),
