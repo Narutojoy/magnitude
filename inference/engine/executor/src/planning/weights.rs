@@ -3750,7 +3750,8 @@ impl ModelLoadPlan {
     fn weight_storage_demand(&self, weight: &WeightPlan) -> Result<ClaimDemand, String> {
         let host_mapped = self.dense_host_offload_enabled()
             && weight.banked().is_none()
-            && !weight.stored_in_slots();
+            && !weight.stored_in_slots()
+            && !weight.placed_on_host();
         self.weight_storage_demand_with_host_mapping(weight, host_mapped)
     }
 
@@ -3759,7 +3760,10 @@ impl ModelLoadPlan {
         weight: &WeightPlan,
         host_mapped: bool,
     ) -> Result<ClaimDemand, String> {
-        let host_mapped = host_mapped && weight.banked().is_none() && !weight.stored_in_slots();
+        let host_mapped = host_mapped
+            && weight.banked().is_none()
+            && !weight.stored_in_slots()
+            && !weight.placed_on_host();
         let bytes = weight.storage_bytes()?;
         let device = self
             .weight_device_allocation_sizes_with_host_mapping(weight, host_mapped)?
