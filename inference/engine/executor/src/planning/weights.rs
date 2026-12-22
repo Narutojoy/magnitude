@@ -3748,9 +3748,21 @@ impl ModelLoadPlan {
     /// each of its allocations lies: its device storage is
     /// [`Self::weight_device_allocations`].
     fn weight_storage_demand(&self, weight: &WeightPlan) -> Result<ClaimDemand, String> {
+        let host_mapped = self.dense_host_offload_enabled()
+            && weight.banked().is_none()
+            && !weight.stored_in_slots();
+        self.weight_storage_demand_with_host_mapping(weight, host_mapped)
+    }
+
+    fn weight_storage_demand_with_host_mapping(
+        &self,
+        weight: &WeightPlan,
+        host_mapped: bool,
+    ) -> Result<ClaimDemand, String> {
+        let host_mapped = host_mapped && weight.banked().is_none() && !weight.stored_in_slots();
         let bytes = weight.storage_bytes()?;
         let device = self
-            .weight_device_allocation_sizes(weight)?
+            .weight_device_allocation_sizes_with_host_mapping(weight, host_mapped)?
             .into_iter()
             .try_fold(0u64, u64::checked_add)
             .ok_or("device weight storage overflows")?;
@@ -3760,10 +3772,15 @@ impl ModelLoadPlan {
             return pooled.checked_plus(ClaimDemand { device, ..ClaimDemand::default() }).ok_or_else(|| "banked weight demand overflows".to_owned());
         }
         // CUDA's Contract::Shared maps pinned host storage into the device
-        // address space. Charge whole dense resident tensors to host-shared
-        // memory, while retaining device charges for metadata and tables.
-        if self.dense_host_offload_enabled() && !weight.stored_in_slots() {
-            let shared = weight.resident_bytes;
+        // address space. Charge resident tensors and the existing shared
+        // sidecars (directory, landed rows and notice) to host-shared memory.
+        if host_mapped {
+            let [directory, _, landed, notice] = weight.streamed_bytes()?;
+            let shared = weight.resident_bytes
+                .checked_add(directory)
+                .and_then(|bytes| bytes.checked_add(landed))
+                .and_then(|bytes| bytes.checked_add(notice))
+                .ok_or("host-mapped weight shared demand overflows")?;
             let device = device
                 .checked_sub(weight.resident_bytes)
                 .ok_or("host-mapped weight device demand underflows")?;
@@ -3813,6 +3830,18 @@ impl ModelLoadPlan {
     /// notice in host-shared storage, outside these. Their sum is the
     /// weight's device demand.
     fn weight_device_allocation_sizes(&self, weight: &WeightPlan) -> Result<[u64; 5], String> {
+        let host_mapped = self.dense_host_offload_enabled()
+            && weight.banked().is_none()
+            && !weight.stored_in_slots();
+        self.weight_device_allocation_sizes_with_host_mapping(weight, host_mapped)
+    }
+
+    fn weight_device_allocation_sizes_with_host_mapping(
+        &self,
+        weight: &WeightPlan,
+        host_mapped: bool,
+    ) -> Result<[u64; 5], String> {
+        let host_mapped = host_mapped && weight.banked().is_none() && !weight.stored_in_slots();
         let tables = match self.record_ports {
             // CPU `import_dense` / `repack_weight` do not declare `records (result 0)`,
             // so whole-imported weights allocate no record table on CPU.
@@ -3826,7 +3855,7 @@ impl ModelLoadPlan {
             Ok([if self.bank_table(weight).is_some() { 0 } else { tables }, 0, 0, 0, 0])
         } else {
             Ok([
-                if weight.banked().is_some() || (self.dense_host_offload_enabled() && !weight.stored_in_slots()) {
+                if weight.banked().is_some() || host_mapped {
                     0
                 } else {
                     weight.resident_bytes
