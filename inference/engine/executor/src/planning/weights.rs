@@ -7950,7 +7950,12 @@ mod dense_host_offload_tests {
         assert_eq!(mapped.device + weight.resident_bytes, device.device);
         assert_eq!(mapped.upload, device.upload);
         assert_eq!(mapped.host, device.host);
-        assert_eq!(mapped.checked_bytes(), device.checked_bytes());
+        assert_eq!(
+            mapped.checked_bytes(),
+            device.checked_bytes().and_then(|bytes| {
+                bytes.checked_add(mapped_resident - weight.resident_bytes)
+            }),
+        );
     }
 
     #[test]
